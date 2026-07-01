@@ -1211,13 +1211,13 @@ body.wiki-flyswatter-active * {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 999999;
+  z-index: 1000000;
   width: 96px;
   height: 96px;
   pointer-events: none;
   user-select: none;
   object-fit: contain;
-  transform: translate(-72%, -28%);
+  transform: translate(-50%, -50%);
   transform-origin: center center;
 }
 

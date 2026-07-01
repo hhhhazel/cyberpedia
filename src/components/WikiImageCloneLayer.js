@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export const FLYSWATTER_CURSOR_IDLE = "/public/images/flyswatter.gif";
 export const FLYSWATTER_CURSOR_SWING = "/public/images/flyswatter-swing.gif";
@@ -192,6 +193,7 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
   const lastGlobalCloneAtRef = useRef(0);
   const lastFrameTimeRef = useRef(0);
   const swingTimeoutRef = useRef(null);
+  const swatterModeRef = useRef(false);
   const mouseRef = useRef({
     x: 0,
     y: 0,
@@ -381,11 +383,40 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
     }, SWING_GIF_MS);
   }
 
+  function getFallbackPointerPosition() {
+    if (typeof window === "undefined") {
+      return { x: 0, y: 0 };
+    }
+
+    const mouse = mouseRef.current;
+
+    if (mouse.active && (mouse.x > 0 || mouse.y > 0)) {
+      return { x: mouse.x, y: mouse.y };
+    }
+
+    return {
+      x: window.innerWidth * 0.5,
+      y: window.innerHeight * 0.5
+    };
+  }
+
+  function showFlyswatterAtPointer() {
+    const point = getFallbackPointerPosition();
+
+    setIsSwatterSwing(false);
+    setSwatterPos(point);
+  }
+
   function updateSwatterActiveState(hasSprites, isCloning) {
     const active = hasSprites && !isCloning;
 
+    swatterModeRef.current = active;
     setSwatterVisible(active);
     document.body.classList.toggle("wiki-flyswatter-active", active);
+
+    if (active) {
+      showFlyswatterAtPointer();
+    }
   }
 
   function stepSprites(frameScale) {
@@ -557,7 +588,14 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
   }
 
   useEffect(function () {
-    function handleMouseMove(event) {
+    [FLYSWATTER_CURSOR_IDLE, FLYSWATTER_CURSOR_SWING].forEach(function (src) {
+      const img = new Image();
+      img.src = src;
+    });
+  }, []);
+
+  useEffect(function () {
+    function handlePointerMove(event) {
       const mouse = mouseRef.current;
 
       if (!mouse.active) {
@@ -568,7 +606,10 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
       mouse.x = event.clientX;
       mouse.y = event.clientY;
       mouse.active = true;
-      setSwatterPos({ x: event.clientX, y: event.clientY });
+
+      if (swatterModeRef.current) {
+        setSwatterPos({ x: event.clientX, y: event.clientY });
+      }
     }
 
     function handlePointerDown(event) {
@@ -580,16 +621,18 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
         return;
       }
 
+      setSwatterPos({ x: event.clientX, y: event.clientY });
       playSwatterSwing(event.clientX, event.clientY);
     }
 
-    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
     window.addEventListener("pointerdown", handlePointerDown);
 
     return function () {
-      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerdown", handlePointerDown);
       document.body.classList.remove("wiki-flyswatter-active");
+      swatterModeRef.current = false;
 
       if (swingTimeoutRef.current) {
         window.clearTimeout(swingTimeoutRef.current);
@@ -601,14 +644,6 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
   useEffect(
     function () {
       cloningRef.current = cloning;
-
-      if (!cloning && spritesRef.current.length > 0) {
-        const mouse = mouseRef.current;
-
-        setIsSwatterSwing(false);
-        setSwatterPos({ x: mouse.x, y: mouse.y });
-      }
-
       updateSwatterActiveState(spritesRef.current.length > 0, cloning);
 
       if (cloning && spritesRef.current.length === 0) {
@@ -672,22 +707,27 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
           })}
         </div>
       ) : null}
-      {swatterVisible ? (
-        <img
-          key={isSwatterSwing ? "swing-" + swatterSwingKey : "idle"}
-          className={
-            "wiki-flyswatter-cursor" +
-            (isSwatterSwing ? " wiki-flyswatter-cursor--swing" : "")
-          }
-          src={isSwatterSwing ? FLYSWATTER_CURSOR_SWING : FLYSWATTER_CURSOR_IDLE}
-          style={{
-            left: swatterPos.x + "px",
-            top: swatterPos.y + "px"
-          }}
-          alt=""
-          draggable={false}
-        />
-      ) : null}
+      {swatterVisible && typeof document !== "undefined"
+        ? createPortal(
+            <img
+              key={isSwatterSwing ? "swing-" + swatterSwingKey : "idle"}
+              className={
+                "wiki-flyswatter-cursor" +
+                (isSwatterSwing ? " wiki-flyswatter-cursor--swing" : "")
+              }
+              src={
+                isSwatterSwing ? FLYSWATTER_CURSOR_SWING : FLYSWATTER_CURSOR_IDLE
+              }
+              style={{
+                left: swatterPos.x + "px",
+                top: swatterPos.y + "px"
+              }}
+              alt=""
+              draggable={false}
+            />,
+            document.body
+          )
+        : null}
     </>
   );
 }
