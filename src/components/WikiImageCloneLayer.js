@@ -20,7 +20,29 @@ const SWATT_RADIUS = 110;
 const SWATT_KILL_MIN = 3;
 const SWATT_KILL_MAX = 4;
 const SWING_GIF_MS = 650;
+const IMAGE_CLONE_CONTROL_PAD = 48;
 const FRAME_MS = 1000 / 60;
+
+function isPointerNearImageCloneControl(clientX, clientY) {
+  if (typeof document === "undefined") {
+    return false;
+  }
+
+  const button = document.getElementById("wiki-image-clone-toggle");
+
+  if (!button) {
+    return false;
+  }
+
+  const rect = button.getBoundingClientRect();
+
+  return (
+    clientX >= rect.left - IMAGE_CLONE_CONTROL_PAD &&
+    clientX <= rect.right + IMAGE_CLONE_CONTROL_PAD &&
+    clientY >= rect.top - IMAGE_CLONE_CONTROL_PAD &&
+    clientY <= rect.bottom + IMAGE_CLONE_CONTROL_PAD
+  );
+}
 
 function getWikiPreviewImagePath(index) {
   return "/wiki/show (" + index + ").png";
@@ -400,23 +422,30 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
     };
   }
 
-  function showFlyswatterAtPointer() {
-    const point = getFallbackPointerPosition();
+  function refreshFlyswatterUi(hasSprites, isCloning, pointerX, pointerY) {
+    const sessionActive = isCloning || hasSprites;
+    const nearControl = isPointerNearImageCloneControl(pointerX, pointerY);
+    const showFlyswatter = sessionActive && !nearControl;
 
-    setIsSwatterSwing(false);
-    setSwatterPos(point);
+    swatterModeRef.current = showFlyswatter;
+    setSwatterVisible(showFlyswatter);
+    document.body.classList.toggle("wiki-flyswatter-active", showFlyswatter);
+
+    if (showFlyswatter) {
+      setSwatterPos({ x: pointerX, y: pointerY });
+    }
   }
 
   function updateSwatterActiveState(hasSprites, isCloning) {
-    const active = hasSprites && !isCloning;
+    const mouse = mouseRef.current;
+    const point = getFallbackPointerPosition();
 
-    swatterModeRef.current = active;
-    setSwatterVisible(active);
-    document.body.classList.toggle("wiki-flyswatter-active", active);
-
-    if (active) {
-      showFlyswatterAtPointer();
-    }
+    refreshFlyswatterUi(
+      hasSprites,
+      isCloning,
+      mouse.active ? mouse.x : point.x,
+      mouse.active ? mouse.y : point.y
+    );
   }
 
   function stepSprites(frameScale) {
@@ -424,8 +453,10 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
     const viewportHeight = window.innerHeight;
     const now = performance.now();
     const isCloning = cloningRef.current;
-    const flyswatterMode = !isCloning && spritesRef.current.length > 0;
+    const sessionActive = isCloning || spritesRef.current.length > 0;
     const mouse = mouseRef.current;
+    const nearControl = isPointerNearImageCloneControl(mouse.x, mouse.y);
+    const flyswatterMode = sessionActive && !nearControl && mouse.active;
     let nextSprites = spritesRef.current.map(function (sprite) {
       return { ...sprite };
     });
@@ -607,17 +638,24 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
       mouse.y = event.clientY;
       mouse.active = true;
 
-      if (swatterModeRef.current) {
-        setSwatterPos({ x: event.clientX, y: event.clientY });
-      }
+      refreshFlyswatterUi(
+        spritesRef.current.length > 0,
+        cloningRef.current,
+        event.clientX,
+        event.clientY
+      );
     }
 
     function handlePointerDown(event) {
-      if (event.target.closest(".wiki-tools-panel, .wiki-version-stop, .wiki-appearance-btn")) {
+      if (event.target.closest("#wiki-image-clone-toggle, .wiki-appearance-btn")) {
         return;
       }
 
-      if (cloningRef.current || spritesRef.current.length === 0) {
+      if (isPointerNearImageCloneControl(event.clientX, event.clientY)) {
+        return;
+      }
+
+      if (!cloningRef.current && spritesRef.current.length === 0) {
         return;
       }
 
@@ -645,6 +683,10 @@ export default function WikiImageCloneLayer({ cloning, onCountChange }) {
     function () {
       cloningRef.current = cloning;
       updateSwatterActiveState(spritesRef.current.length > 0, cloning);
+
+      if (cloning) {
+        startLoop();
+      }
 
       if (cloning && spritesRef.current.length === 0) {
         let cancelled = false;

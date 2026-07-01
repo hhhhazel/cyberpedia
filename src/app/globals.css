@@ -1207,6 +1207,11 @@ body.wiki-flyswatter-active * {
   cursor: none !important;
 }
 
+body.wiki-flyswatter-active #wiki-image-clone-toggle,
+body.wiki-flyswatter-active .wiki-image-clone-toggle {
+  cursor: pointer !important;
+}
+
 .wiki-flyswatter-cursor {
   position: fixed;
   left: 0;

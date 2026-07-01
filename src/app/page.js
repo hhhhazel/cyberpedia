@@ -1643,7 +1643,8 @@ export default function Home() {
                   </div>
                 </form>
                 <button
-                  className="wiki-version-stop"
+                  id="wiki-image-clone-toggle"
+                  className="wiki-version-stop wiki-image-clone-toggle"
                   type="button"
                   onClick={handleToggleImageClone}
                 >
