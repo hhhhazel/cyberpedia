@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import WikiLinkPreviewLayer from "../components/WikiLinkPreviewLayer";
+import WikiImageCloneLayer from "../components/WikiImageCloneLayer";
 import WikiLogoCarousel from "../components/WikiLogoCarousel";
 import WikiProfileInfobox from "../components/WikiProfileInfobox";
 import WikiLabThumbCanvas from "../components/WikiLabThumbCanvas";
@@ -508,7 +509,13 @@ function formatWordArtVersionTime(date) {
 export default function Home() {
   const [wordArtVersions, setWordArtVersions] = useState([]);
   const [selectedWordArtVersionId, setSelectedWordArtVersionId] = useState("");
-  const [isWordArtStopped, setIsWordArtStopped] = useState(false);
+  const [isWordArtStopped, setIsWordArtStopped] = useState(true);
+  const [imageCloneVersions, setImageCloneVersions] = useState([]);
+  const [selectedImageCloneVersionId, setSelectedImageCloneVersionId] = useState("");
+  const [isImageCloneStopped, setIsImageCloneStopped] = useState(true);
+  const [textSize, setTextSize] = useState("standard");
+  const [imageLayout, setImageLayout] = useState("standard");
+  const [colorTheme, setColorTheme] = useState("automatic");
   const [isTocHidden, setIsTocHidden] = useState(false);
   const wordArtRootRef = useRef(null);
   const wordArtVersionsRef = useRef([]);
@@ -518,6 +525,11 @@ export default function Home() {
   const latestWordArtVersionIdRef = useRef("");
   const selectedWordArtVersionIdRef = useRef("");
   const isWordArtManuallyStoppedRef = useRef(false);
+  const isImageCloneManuallyStoppedRef = useRef(true);
+  const latestImageCloneCountRef = useRef(0);
+  const imageVersionIndexRef = useRef(0);
+  const latestImageCloneVersionIdRef = useRef("image-version-0");
+  const selectedImageCloneVersionIdRef = useRef("image-version-0");
   const wordArtScrollResumeTimeoutRef = useRef(null);
 
   function clearWordArtVersionInterval() {
@@ -558,6 +570,50 @@ export default function Home() {
     clearWordArtVersionInterval();
     isWordArtManuallyStoppedRef.current = true;
     setIsWordArtStopped(true);
+  }
+
+  function stopImageCloneChannel() {
+    isImageCloneManuallyStoppedRef.current = true;
+    setIsImageCloneStopped(true);
+  }
+
+  function handleImageCloneVersionSelect(version) {
+    selectedImageCloneVersionIdRef.current = version.id;
+    setSelectedImageCloneVersionId(version.id);
+  }
+
+  function handleImageCloneCountChange(count) {
+    if (count === 0) {
+      return;
+    }
+
+    const previousCount = latestImageCloneCountRef.current;
+    latestImageCloneCountRef.current = count;
+
+    if (count <= previousCount) {
+      return;
+    }
+
+    const wasViewingLatest =
+      selectedImageCloneVersionIdRef.current ===
+      latestImageCloneVersionIdRef.current;
+    imageVersionIndexRef.current += 1;
+
+    const nextVersion = {
+      id: "image-version-" + imageVersionIndexRef.current,
+      label: formatWordArtVersionTime(new Date()),
+      changedCount: count
+    };
+
+    latestImageCloneVersionIdRef.current = nextVersion.id;
+    setImageCloneVersions(function (versions) {
+      return [nextVersion].concat(versions);
+    });
+
+    if (wasViewingLatest) {
+      selectedImageCloneVersionIdRef.current = nextVersion.id;
+      setSelectedImageCloneVersionId(nextVersion.id);
+    }
   }
 
   function runWordArtVersionTick() {
@@ -620,8 +676,16 @@ export default function Home() {
     }
   }
 
-  function startWordArtVersionInterval() {
-    if (wordArtIntervalRef.current || !canResumeWordArtVersionInterval()) {
+  function startWordArtVersionInterval(manualStart) {
+    if (wordArtIntervalRef.current) {
+      return;
+    }
+
+    if (manualStart) {
+      isWordArtManuallyStoppedRef.current = false;
+    }
+
+    if (!canResumeWordArtVersionInterval()) {
       return;
     }
 
@@ -653,13 +717,25 @@ export default function Home() {
     scheduleWordArtResumeAfterScroll();
   }
 
-  function handleToggleWordArtVersions() {
+  function handleToggleTextClone() {
     if (wordArtIntervalRef.current) {
       stopWordArtVersionInterval();
       return;
     }
 
-    startWordArtVersionInterval();
+    stopImageCloneChannel();
+    startWordArtVersionInterval(true);
+  }
+
+  function handleToggleImageClone() {
+    if (!isImageCloneStopped) {
+      stopImageCloneChannel();
+      return;
+    }
+
+    stopWordArtVersionInterval();
+    isImageCloneManuallyStoppedRef.current = false;
+    setIsImageCloneStopped(false);
   }
 
   useEffect(function () {
@@ -684,6 +760,11 @@ export default function Home() {
       label: "Initial",
       changedCount: 0
     };
+    const initialImageVersion = {
+      id: "image-version-0",
+      label: "Initial",
+      changedCount: 0
+    };
 
     wordArtRootRef.current = root;
     wordArtVersionsRef.current = [initialVersion];
@@ -693,12 +774,18 @@ export default function Home() {
     selectedWordArtVersionIdRef.current = initialVersion.id;
     setWordArtVersions([initialVersion]);
     setSelectedWordArtVersionId(initialVersion.id);
-    isWordArtManuallyStoppedRef.current = false;
-    setIsWordArtStopped(false);
+    setImageCloneVersions([initialImageVersion]);
+    setSelectedImageCloneVersionId(initialImageVersion.id);
+    latestImageCloneCountRef.current = 0;
+    imageVersionIndexRef.current = 0;
+    latestImageCloneVersionIdRef.current = initialImageVersion.id;
+    selectedImageCloneVersionIdRef.current = initialImageVersion.id;
+    isWordArtManuallyStoppedRef.current = true;
+    isImageCloneManuallyStoppedRef.current = true;
+    setIsWordArtStopped(true);
+    setIsImageCloneStopped(true);
 
     initializeWikiTextCloning(root);
-    applyRandomWordArtCount(root, initialVersion.changedCount);
-    startWordArtVersionInterval();
 
     const scrollRoots = [
       document.querySelector("#wikiMainScroll"),
@@ -812,7 +899,7 @@ export default function Home() {
                   <WikiTocNav className="wiki-toc-nav wiki-toc-nav--popover" />
                 </div>
               </div>
-              <h1 className="wiki-article-title">Cyberclone</h1>
+              <h1 className="wiki-article-title">Kim Kardashian</h1>
             </div>
 
             <div className="wiki-article-tools">
@@ -1450,42 +1537,187 @@ export default function Home() {
 
           <aside className="wiki-vector-tools" aria-label="Site navigation">
             <div className="wiki-tools-panel">
-           
-
               <h2 className="wiki-tools-title">Appearance</h2>
-              <form className="wiki-version-form" aria-label="WordArt version history">
-                <div className="wiki-version-options">
-                  {wordArtVersions.map(function (version) {
-                    return (
-                      <label className="wiki-version-option" key={version.id}>
-                        <input
-                          className="wiki-version-radio"
-                          type="radio"
-                          name="wordart-version"
-                          checked={selectedWordArtVersionId === version.id}
-                          onChange={function () {
-                            handleWordArtVersionSelect(version);
-                          }}
-                        />
-                        <span className="wiki-version-control" aria-hidden="true"></span>
-                        <span className="wiki-version-copy">
-                          <span className="wiki-version-time">{version.label}</span>
-                          <span className="wiki-version-count">
-                            Page Cloned ({version.changedCount} phrases)
+
+              <div className="wiki-appearance-group">
+                <p className="wiki-appearance-label">Text</p>
+                <form className="wiki-version-form" aria-label="Text clone version history">
+                  <div className="wiki-version-options">
+                    {wordArtVersions.map(function (version) {
+                      return (
+                        <label className="wiki-version-option" key={version.id}>
+                          <input
+                            className="wiki-version-radio"
+                            type="radio"
+                            name="text-clone-version"
+                            checked={selectedWordArtVersionId === version.id}
+                            onChange={function () {
+                              handleWordArtVersionSelect(version);
+                            }}
+                          />
+                          <span className="wiki-version-control" aria-hidden="true"></span>
+                          <span className="wiki-version-copy">
+                            <span className="wiki-version-time">{version.label}</span>
+                            <span className="wiki-version-count">
+                              Page Cloned ({version.changedCount} phrases)
+                            </span>
                           </span>
-                        </span>
-                      </label>
-                    );
-                  })}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </form>
+                <button
+                  className="wiki-version-stop"
+                  type="button"
+                  onClick={handleToggleTextClone}
+                >
+                  {isWordArtStopped ? "Start clone" : "Stop clone"}
+                </button>
+                <div className="wiki-appearance-options" role="group" aria-label="Text size">
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (textSize === "small" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setTextSize("small");
+                    }}
+                  >
+                    Small
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (textSize === "standard" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setTextSize("standard");
+                    }}
+                  >
+                    Standard
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (textSize === "large" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setTextSize("large");
+                    }}
+                  >
+                    Large
+                  </button>
                 </div>
-              </form>
-              <button
-                className="wiki-version-stop"
-                type="button"
-                onClick={handleToggleWordArtVersions}
-              >
-                {isWordArtStopped ? "Start again" : "Stop cloning"}
-              </button>
+              </div>
+
+              <div className="wiki-appearance-group">
+                <p className="wiki-appearance-label">Image</p>
+                <form className="wiki-version-form" aria-label="Image clone version history">
+                  <div className="wiki-version-options">
+                    {imageCloneVersions.map(function (version) {
+                      return (
+                        <label className="wiki-version-option" key={version.id}>
+                          <input
+                            className="wiki-version-radio"
+                            type="radio"
+                            name="image-clone-version"
+                            checked={selectedImageCloneVersionId === version.id}
+                            onChange={function () {
+                              handleImageCloneVersionSelect(version);
+                            }}
+                          />
+                          <span className="wiki-version-control" aria-hidden="true"></span>
+                          <span className="wiki-version-copy">
+                            <span className="wiki-version-time">{version.label}</span>
+                            <span className="wiki-version-count">
+                              Images Cloned ({version.changedCount} items)
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </form>
+                <button
+                  className="wiki-version-stop"
+                  type="button"
+                  onClick={handleToggleImageClone}
+                >
+                  {isImageCloneStopped ? "Start clone" : "Stop clone"}
+                </button>
+                <div className="wiki-appearance-options" role="group" aria-label="Image layout">
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (imageLayout === "standard" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setImageLayout("standard");
+                    }}
+                  >
+                    Standard
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (imageLayout === "wide" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setImageLayout("wide");
+                    }}
+                  >
+                    Wide
+                  </button>
+                </div>
+              </div>
+
+              <div className="wiki-appearance-group">
+                <p className="wiki-appearance-label">Color</p>
+                <div className="wiki-appearance-options" role="group" aria-label="Color theme">
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (colorTheme === "automatic" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setColorTheme("automatic");
+                    }}
+                  >
+                    Automatic
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (colorTheme === "light" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setColorTheme("light");
+                    }}
+                  >
+                    Light
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      "wiki-appearance-btn" +
+                      (colorTheme === "dark" ? " wiki-appearance-btn--active" : "")
+                    }
+                    onClick={function () {
+                      setColorTheme("dark");
+                    }}
+                  >
+                    Dark
+                  </button>
+                </div>
+              </div>
             </div>
           </aside>
         </div>
@@ -1502,6 +1734,10 @@ export default function Home() {
       </div>
     </section>
     <WikiLinkPreviewLayer />
+    <WikiImageCloneLayer
+      cloning={!isImageCloneStopped}
+      onCountChange={handleImageCloneCountChange}
+    />
   </div>
   );
 }
